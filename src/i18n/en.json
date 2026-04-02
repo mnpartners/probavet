@@ -83,7 +83,20 @@
     "bookmakerSpread": "Bookmaker Spread",
     "noStatsYet": "Run AI analysis to see detailed team statistics.",
     "oddsNote": "Simulated movement from current bookmaker prices",
-    "recordBet": "Record a Bet"
+    "recordBet": "Record a Bet",
+    "models": "Models",
+    "probabilityModels": "Probability Models",
+    "poissonModel": "Poisson + Dixon-Coles",
+    "aiReasoning": "AI Reasoning",
+    "consensus": "Consensus ★",
+    "marketImplied": "Market Implied",
+    "edgeCasesFound": "Edge Cases Detected",
+    "asianHandicap": "Asian Handicap",
+    "overUnder": "Over / Under",
+    "expectedGoals": "Expected Goals",
+    "sharpMoney": "Sharp Money Signal",
+    "noAhData": "No Asian Handicap data — Poisson model unavailable for this match.",
+    "edgeVsMarket": "Edge vs market"
   },
   "journal": {
     "title": "My Bet Journal",

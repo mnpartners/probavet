@@ -83,7 +83,20 @@
     "bookmakerSpread": "Chênh lệch nhà cái",
     "noStatsYet": "Chạy phân tích AI để xem thống kê đội chi tiết.",
     "oddsNote": "Biến động mô phỏng dựa trên giá nhà cái hiện tại",
-    "recordBet": "Ghi cược"
+    "recordBet": "Ghi cược",
+    "models": "Mô hình",
+    "probabilityModels": "Mô hình xác suất",
+    "poissonModel": "Poisson + Dixon-Coles",
+    "aiReasoning": "Lý luận AI",
+    "consensus": "Đồng thuận ★",
+    "marketImplied": "Thị trường ngụ ý",
+    "edgeCasesFound": "Tình huống đặc biệt phát hiện",
+    "asianHandicap": "Kèo châu Á",
+    "overUnder": "Tài / Xỉu",
+    "expectedGoals": "Bàn thắng dự kiến",
+    "sharpMoney": "Tín hiệu tiền thông minh",
+    "noAhData": "Không có dữ liệu kèo châu Á — mô hình Poisson không khả dụng.",
+    "edgeVsMarket": "Lợi thế so với thị trường"
   },
   "journal": {
     "title": "Nhật ký cược",

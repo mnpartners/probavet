@@ -1,4 +1,5 @@
 import type { Match, Sport, BookmakerOdds, TeamStats } from './mock-data';
+import type { WinProbs, PoissonResult } from './asian-math';
 
 export type { Match, Sport };
 
@@ -28,16 +29,34 @@ export interface GrokAnalysis {
   headToHead: { homeWins: number; draws: number; awayWins: number; meetings: number } | null;
   lineAssessment: string;
   keyRisks: string[];
+  // Asian probability model fields (populated server-side)
+  poissonProbs?: PoissonResult | null;
+  fusedProbs?: WinProbs | null;
+  ahLine?: number | null;
+  ouLine?: number | null;
+  edgeCases?: string[];
+  sharpMoneySignal?: 'backing_home' | 'backing_away' | 'neutral' | 'unknown';
 }
 
 const ODDS_API_BASE = 'https://api.the-odds-api.com/v4';
 
 const SPORTS_CONFIG = [
-  { key: 'soccer_epl', title: 'Premier League', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'football' as Sport },
-  { key: 'soccer_spain_la_liga', title: 'La Liga', flag: '🇪🇸', sport: 'football' as Sport },
-  { key: 'soccer_germany_bundesliga', title: 'Bundesliga', flag: '🇩🇪', sport: 'football' as Sport },
-  { key: 'soccer_uefa_champs_league', title: 'Champions League', flag: '🇪🇺', sport: 'football' as Sport },
-  { key: 'basketball_nba', title: 'NBA', flag: '🇺🇸', sport: 'basketball' as Sport },
+  // Europe — top 5 leagues + cups
+  { key: 'soccer_epl',                    title: 'Premier League',      flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'football' as Sport },
+  { key: 'soccer_spain_la_liga',          title: 'La Liga',             flag: '🇪🇸', sport: 'football' as Sport },
+  { key: 'soccer_germany_bundesliga',     title: 'Bundesliga',          flag: '🇩🇪', sport: 'football' as Sport },
+  { key: 'soccer_italy_serie_a',          title: 'Serie A',             flag: '🇮🇹', sport: 'football' as Sport },
+  { key: 'soccer_france_ligue_one',       title: 'Ligue 1',             flag: '🇫🇷', sport: 'football' as Sport },
+  { key: 'soccer_uefa_champs_league',     title: 'Champions League',    flag: '🇪🇺', sport: 'football' as Sport },
+  { key: 'soccer_uefa_europa_league',     title: 'Europa League',       flag: '🟠', sport: 'football' as Sport },
+  { key: 'soccer_netherlands_eredivisie', title: 'Eredivisie',          flag: '🇳🇱', sport: 'football' as Sport },
+  { key: 'soccer_portugal_primeira_liga', title: 'Primeira Liga',       flag: '🇵🇹', sport: 'football' as Sport },
+  // Americas
+  { key: 'soccer_brazil_campeonato',      title: 'Brasileirão',         flag: '🇧🇷', sport: 'football' as Sport },
+  { key: 'soccer_argentina_primera_division', title: 'Liga Profesional', flag: '🇦🇷', sport: 'football' as Sport },
+  { key: 'soccer_mexico_ligamx',          title: 'Liga MX',             flag: '🇲🇽', sport: 'football' as Sport },
+  // Basketball
+  { key: 'basketball_nba',                title: 'NBA',                 flag: '🇺🇸', sport: 'basketball' as Sport },
 ] as const;
 
 const SPORT_EMOJI: Record<Sport, string> = {
@@ -67,7 +86,7 @@ interface OddsApiEvent {
     title: string;
     markets: Array<{
       key: string;
-      outcomes: Array<{ name: string; price: number }>;
+      outcomes: Array<{ name: string; price: number; point?: number }>;
     }>;
   }>;
 }
@@ -104,6 +123,48 @@ function transformEvent(
   const edge = calcOddsEdge(bookmakers);
   const emoji = SPORT_EMOJI[sport];
 
+  // Extract Asian Handicap from the sharpest available bookmaker
+  // Prefer Pinnacle (key: 'pinnacle') as the benchmark Asian line
+  const ahBm =
+    event.bookmakers.find((b) => b.key === 'pinnacle') ??
+    event.bookmakers.find((b) => b.markets.some((m) => m.key === 'asian_handicap'));
+
+  let asianHandicap: Match['asianHandicap'];
+  if (ahBm) {
+    const ahMarket = ahBm.markets.find((m) => m.key === 'asian_handicap');
+    if (ahMarket) {
+      const homeOutcome = ahMarket.outcomes.find((o) => o.name === event.home_team);
+      const awayOutcome = ahMarket.outcomes.find((o) => o.name === event.away_team);
+      if (homeOutcome?.point !== undefined && awayOutcome) {
+        asianHandicap = {
+          line: homeOutcome.point,
+          homeOdds: homeOutcome.price,
+          awayOdds: awayOutcome.price,
+        };
+      }
+    }
+  }
+
+  // Extract Over/Under line
+  let overUnder: Match['overUnder'];
+  const ouBm =
+    event.bookmakers.find((b) => b.key === 'pinnacle') ??
+    event.bookmakers.find((b) => b.markets.some((m) => m.key === 'totals'));
+  if (ouBm) {
+    const ouMarket = ouBm.markets.find((m) => m.key === 'totals');
+    if (ouMarket) {
+      const over = ouMarket.outcomes.find((o) => o.name === 'Over');
+      const under = ouMarket.outcomes.find((o) => o.name === 'Under');
+      if (over?.point !== undefined && under) {
+        overUnder = {
+          line: over.point,
+          overOdds: over.price,
+          underOdds: under.price,
+        };
+      }
+    }
+  }
+
   return {
     id: event.id,
     sport,
@@ -121,6 +182,8 @@ function transformEvent(
     awayStats: { ...EMPTY_STATS },
     aiConfidence: 0,
     aiPick: 'home',
+    asianHandicap,
+    overUnder,
   };
 }
 
@@ -133,8 +196,8 @@ async function fetchSportMatches(
   const apiKey = process.env.ODDS_API_KEY!;
   const params = new URLSearchParams({
     apiKey,
-    regions: 'eu,uk,us',
-    markets: 'h2h',
+    regions: 'eu,uk,us,au', // au includes Pinnacle — the benchmark Asian sharp book
+    markets: 'h2h,asian_handicap,totals',
     oddsFormat: 'decimal',
   });
 
@@ -143,7 +206,8 @@ async function fetchSportMatches(
   });
 
   if (!res.ok) {
-    console.error(`Odds API ${key}: ${res.status}`);
+    // 404 = league not covered on this plan tier — silent skip
+    if (res.status !== 404) console.error(`Odds API ${key}: ${res.status}`);
     return [];
   }
 
@@ -151,7 +215,7 @@ async function fetchSportMatches(
   return events
     .map((e) => transformEvent(e, sport, flag, title))
     .filter((m): m is Match => m !== null)
-    .slice(0, 6); // cap per sport
+    .slice(0, 8); // show up to 8 per league
 }
 
 export async function getMatches(): Promise<Match[]> {

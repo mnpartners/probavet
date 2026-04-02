@@ -83,7 +83,20 @@
     "bookmakerSpread": "博彩公司差价",
     "noStatsYet": "运行AI分析以查看详细球队统计数据。",
     "oddsNote": "基于当前博彩公司价格的模拟赔率走势",
-    "recordBet": "记录投注"
+    "recordBet": "记录投注",
+    "models": "概率模型",
+    "probabilityModels": "概率模型分析",
+    "poissonModel": "泊松 + Dixon-Coles",
+    "aiReasoning": "AI推理",
+    "consensus": "综合预测 ★",
+    "marketImplied": "市场隐含概率",
+    "edgeCasesFound": "发现边缘案例",
+    "asianHandicap": "亚洲让球",
+    "overUnder": "大 / 小",
+    "expectedGoals": "预期进球",
+    "sharpMoney": "庄家资金信号",
+    "noAhData": "无亚洲让球数据 — 泊松模型不适用于此场比赛。",
+    "edgeVsMarket": "相对市场优势"
   },
   "journal": {
     "title": "投注日志",

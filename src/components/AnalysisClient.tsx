@@ -286,9 +286,12 @@ export default function AnalysisClient({ matches }: { matches: Match[] }) {
                 </Card>
               )}
 
-              {/* Team Stats / Market Signals / Odds Movement tabs */}
-              <Tabs defaultValue="stats">
+              {/* Team Stats / Market Signals / Odds Movement / Models tabs */}
+              <Tabs defaultValue="models">
                 <TabsList className="w-full">
+                  <TabsTrigger value="models" className="flex-1">
+                    {t('analysis.models')}
+                  </TabsTrigger>
                   <TabsTrigger value="stats" className="flex-1">
                     {t('analysis.teamStats')}
                   </TabsTrigger>
@@ -297,6 +300,155 @@ export default function AnalysisClient({ matches }: { matches: Match[] }) {
                     {t('analysis.oddsMovement')}
                   </TabsTrigger>
                 </TabsList>
+
+                <TabsContent value="models">
+                  <Card>
+                    <CardContent className="p-5 space-y-5">
+                      {(() => {
+                        const implied = computeImpliedProbs(selectedMatch.bookmakers);
+                        const poisson = aiResult?.poissonProbs;
+                        const fused = aiResult?.fusedProbs;
+                        const aiProbs = aiResult
+                          ? { home: aiResult.trueProbHome, draw: aiResult.trueProbDraw, away: aiResult.trueProbAway }
+                          : null;
+                        const hasDraw = implied.draw !== null;
+
+                        const rows = [
+                          { label: t('analysis.poissonModel'), probs: poisson, color: 'text-purple-400', show: !!poisson },
+                          { label: t('analysis.aiReasoning'), probs: aiProbs, color: 'text-blue-400', show: !!aiProbs },
+                          { label: t('analysis.consensus'), probs: fused ?? aiProbs, color: 'text-green-400', bold: true, show: !!(fused ?? aiProbs) },
+                          { label: t('analysis.marketImplied'), probs: implied, color: 'text-muted-foreground', show: true },
+                        ];
+
+                        const consensusProbs = fused ?? aiProbs;
+
+                        return (
+                          <div className="space-y-5">
+                            {/* AH + O/U lines */}
+                            {(aiResult?.ahLine != null || aiResult?.ouLine != null) && (
+                              <div className="grid grid-cols-2 gap-3">
+                                {aiResult.ahLine != null && (
+                                  <div className="rounded-lg bg-secondary/50 p-3 text-center">
+                                    <div className="text-xs text-muted-foreground mb-1">{t('analysis.asianHandicap')}</div>
+                                    <div className="font-bold">
+                                      {selectedMatch.homeTeam.split(' ').pop()} {aiResult.ahLine >= 0 ? '+' : ''}{aiResult.ahLine}
+                                    </div>
+                                    {selectedMatch.asianHandicap && (
+                                      <div className="text-xs text-muted-foreground mt-1">
+                                        {selectedMatch.asianHandicap.homeOdds.toFixed(2)} / {selectedMatch.asianHandicap.awayOdds.toFixed(2)}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                                {aiResult.ouLine != null && (
+                                  <div className="rounded-lg bg-secondary/50 p-3 text-center">
+                                    <div className="text-xs text-muted-foreground mb-1">{t('analysis.overUnder')}</div>
+                                    <div className="font-bold">{aiResult.ouLine} {t('analysis.goalsFor').toLowerCase()}</div>
+                                    {selectedMatch.overUnder && (
+                                      <div className="text-xs text-muted-foreground mt-1">
+                                        O {selectedMatch.overUnder.overOdds.toFixed(2)} / U {selectedMatch.overUnder.underOdds.toFixed(2)}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Expected goals from Poisson */}
+                            {poisson && (
+                              <div className="flex justify-between text-sm rounded-lg bg-purple-950/20 border border-purple-500/20 px-4 py-2.5">
+                                <span className="text-muted-foreground text-xs">{t('analysis.expectedGoals')}</span>
+                                <span className="font-mono text-xs">
+                                  <span className="text-green-400">{selectedMatch.homeTeam.split(' ').pop()} {poisson.homeXG.toFixed(2)}</span>
+                                  <span className="text-muted-foreground mx-2">–</span>
+                                  <span className="text-blue-400">{poisson.awayXG.toFixed(2)} {selectedMatch.awayTeam.split(' ').pop()}</span>
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Probability table */}
+                            <div>
+                              <div className={`grid ${hasDraw ? 'grid-cols-4' : 'grid-cols-3'} gap-1 text-xs text-muted-foreground mb-2`}>
+                                <div></div>
+                                <div className="text-center font-medium">{t('matches.home')}</div>
+                                {hasDraw && <div className="text-center font-medium">{t('matches.draw')}</div>}
+                                <div className="text-center font-medium">{t('matches.away')}</div>
+                              </div>
+                              <div className="space-y-1.5">
+                                {rows.filter(r => r.show).map(({ label, probs, color, bold }) => (
+                                  <div
+                                    key={label}
+                                    className={`grid ${hasDraw ? 'grid-cols-4' : 'grid-cols-3'} gap-1 items-center rounded px-2 py-1.5 ${bold ? 'bg-green-950/20 border border-green-500/20' : 'bg-secondary/30'}`}
+                                  >
+                                    <div className={`text-xs ${bold ? 'font-semibold text-green-400' : 'text-muted-foreground'}`}>{label}</div>
+                                    <div className={`text-center font-mono text-sm ${bold ? color : ''} ${bold ? 'font-bold' : ''}`}>
+                                      {probs?.home ?? '—'}%
+                                    </div>
+                                    {hasDraw && (
+                                      <div className={`text-center font-mono text-sm ${bold ? 'font-bold text-muted-foreground' : ''}`}>
+                                        {probs?.draw != null ? `${probs.draw}%` : '—'}
+                                      </div>
+                                    )}
+                                    <div className={`text-center font-mono text-sm ${bold ? color : ''} ${bold ? 'font-bold' : ''}`}>
+                                      {probs?.away ?? '—'}%
+                                    </div>
+                                  </div>
+                                ))}
+
+                                {/* Edge row */}
+                                {consensusProbs && (
+                                  <div className={`grid ${hasDraw ? 'grid-cols-4' : 'grid-cols-3'} gap-1 items-center rounded px-2 py-1.5 mt-1 border border-border/40`}>
+                                    <div className="text-xs text-muted-foreground">{t('analysis.edgeVsMarket')}</div>
+                                    {[
+                                      { val: (consensusProbs.home ?? 0) - implied.home },
+                                      ...(hasDraw ? [{ val: (consensusProbs.draw ?? 0) - (implied.draw ?? 0) }] : []),
+                                      { val: (consensusProbs.away ?? 0) - implied.away },
+                                    ].map(({ val }, i) => (
+                                      <div key={i} className={`text-center font-mono text-xs font-semibold ${val > 2 ? 'text-green-400' : val < -2 ? 'text-red-400' : 'text-muted-foreground'}`}>
+                                        {val > 0 ? '+' : ''}{val.toFixed(1)}%
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Edge cases */}
+                            {aiResult?.edgeCases && aiResult.edgeCases.length > 0 && (
+                              <div>
+                                <h4 className="text-xs font-semibold text-amber-400 uppercase tracking-wider mb-2">
+                                  ⚡ {t('analysis.edgeCasesFound')}
+                                </h4>
+                                <ul className="space-y-1.5">
+                                  {aiResult.edgeCases.map((ec, i) => (
+                                    <li key={i} className="text-xs text-muted-foreground flex gap-2 bg-amber-950/20 border border-amber-500/20 rounded px-3 py-1.5">
+                                      <span className="text-amber-400 shrink-0">→</span>
+                                      {ec}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
+                            {/* Sharp money signal */}
+                            {aiResult?.sharpMoneySignal && aiResult.sharpMoneySignal !== 'unknown' && aiResult.sharpMoneySignal !== 'neutral' && (
+                              <div className="flex items-center justify-between text-xs rounded-lg bg-secondary/50 px-3 py-2">
+                                <span className="text-muted-foreground">{t('analysis.sharpMoney')}</span>
+                                <span className={`font-semibold capitalize ${aiResult.sharpMoneySignal.includes('home') ? 'text-green-400' : 'text-blue-400'}`}>
+                                  {aiResult.sharpMoneySignal.replace('_', ' ')}
+                                </span>
+                              </div>
+                            )}
+
+                            {!poisson && selectedMatch.sport === 'football' && (
+                              <p className="text-xs text-muted-foreground text-center py-2">{t('analysis.noAhData')}</p>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </CardContent>
+                  </Card>
+                </TabsContent>
 
                 <TabsContent value="stats">
                   <Card>
